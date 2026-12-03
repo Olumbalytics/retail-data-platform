@@ -1,0 +1,25 @@
+# Secret information
+.env
+
+# Python environment
+.venv/
+
+# Python temporary files
+__pycache__/
+*.pyc
+
+# Logs
+*.log
+
+# dbt temporary files
+target/
+dbt_packages/
+logs/
+
+# Editor settings
+.vscode/
+.idea/
+
+# Computer files
+.DS_Store
+Thumbs.db
