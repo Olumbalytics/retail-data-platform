@@ -1,23 +1,9 @@
-
--- ============================================================
--- RETAIL DATA PLATFORM
--- STAGE 5: DATA WAREHOUSE TABLE CREATION
--- Database: retail_dw
--- Source: Supabase PostgreSQL, schema shop
--- ============================================================
-
-
 -- STEP 1: CREATE SCHEMAS
 CREATE SCHEMA IF NOT EXISTS staging;
 CREATE SCHEMA IF NOT EXISTS analytics;
 
 
--- ============================================================
--- STEP 2: CREATE STAGING TABLES
--- These mirror the seven Supabase source tables.
--- ============================================================
-
-
+-- STEP 2: CREATE TABLES
 -- 2.1 CUSTOMERS
 CREATE TABLE IF NOT EXISTS staging.customers (
     customer_id BIGINT PRIMARY KEY,
@@ -119,11 +105,8 @@ CREATE TABLE IF NOT EXISTS staging.payments (
 );
 
 
--- ============================================================
+
 -- STEP 3: CREATE ANALYTICS DIMENSION TABLES
--- ============================================================
-
-
 -- 3.1 CUSTOMER DIMENSION
 CREATE TABLE IF NOT EXISTS analytics.dim_customer (
     customer_key BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -171,11 +154,9 @@ CREATE TABLE IF NOT EXISTS analytics.dim_date (
 );
 
 
--- ============================================================
+
+
 -- STEP 4: CREATE ANALYTICS FACT TABLES
--- ============================================================
-
-
 -- 4.1 ORDER ITEMS FACT
 -- Grain: one row per source order item.
 CREATE TABLE IF NOT EXISTS analytics.fact_order_items (
@@ -276,9 +257,8 @@ CREATE INDEX IF NOT EXISTS idx_analytics_fact_payment_order
 ON analytics.fact_payments(order_id);
 
 
--- ============================================================
+
 -- STEP 6: VERIFY TABLE CREATION
--- ============================================================
 
 SELECT
     table_schema,
@@ -289,6 +269,4 @@ AND table_type = 'BASE TABLE'
 ORDER BY table_schema, table_name;
 
 
--- ============================================================
--- END OF WAREHOUSE DDL
--- ============================================================
+-- END OF WAREHOUSE
