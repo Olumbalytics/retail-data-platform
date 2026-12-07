@@ -75,6 +75,12 @@ SELECT
     order_total_amount,
     shipping_address_id,
     quantity,
+
+    CASE
+        WHEN quantity < 0 THEN TRUE
+        ELSE FALSE
+    END AS is_negative_quantity,
+
     unit_price,
     discount_pct,
     gross_line_amount,

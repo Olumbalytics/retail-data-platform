@@ -1,0 +1,133 @@
+
+version: 2
+
+models:
+
+  - name: dim_customer
+    description: "Customer dimension containing standardized customer attributes."
+    columns:
+      - name: customer_key
+        data_tests:
+          - unique
+          - not_null
+
+      - name: customer_id
+        data_tests:
+          - unique
+          - not_null
+
+  - name: dim_product
+    description: "Product dimension enriched with category information."
+    columns:
+      - name: product_key
+        data_tests:
+          - unique
+          - not_null
+
+      - name: product_id
+        data_tests:
+          - unique
+          - not_null
+
+      - name: category_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_categories')
+                field: category_id
+
+  - name: dim_date
+    description: "Calendar dimension covering all relevant retail event dates."
+    columns:
+      - name: date_key
+        data_tests:
+          - unique
+          - not_null
+
+      - name: full_date
+        data_tests:
+          - unique
+          - not_null
+
+  - name: fact_order_items
+    description: "Sales fact table with one row per order product line."
+    columns:
+      - name: order_item_fact_key
+        data_tests:
+          - unique
+          - not_null
+
+      - name: source_order_item_id
+        data_tests:
+          - unique
+          - not_null
+
+      - name: order_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_orders')
+                field: order_id
+
+      - name: customer_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_customer')
+                field: customer_key
+
+      - name: product_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_product')
+                field: product_key
+
+      - name: order_date_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_key
+
+  - name: fact_payments
+    description: "Payment fact table with one row per payment transaction."
+    columns:
+      - name: payment_fact_key
+        data_tests:
+          - unique
+          - not_null
+
+      - name: source_payment_id
+        data_tests:
+          - unique
+          - not_null
+
+      - name: order_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_orders')
+                field: order_id
+
+      - name: customer_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_customer')
+                field: customer_key
+
+      - name: payment_date_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_key
