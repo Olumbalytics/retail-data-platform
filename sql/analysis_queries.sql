@@ -539,3 +539,131 @@ FROM customer_segmentation
 ORDER BY
     lifetime_net_revenue DESC,
     customer_id;
+
+
+
+
+
+
+
+
+
+
+-- ANALYSIS 4: PAYMENT SUCCESS RATE BY PAYMENT METHOD
+
+
+
+WITH payment_metrics AS (
+
+    SELECT
+
+        LOWER(TRIM(payment_method)) AS payment_method,
+
+        COUNT(*) AS total_transactions,
+
+        COUNT(*) FILTER (
+            WHERE LOWER(TRIM(payment_status)) = 'successful'
+        ) AS successful_transactions,
+
+        COUNT(*) FILTER (
+            WHERE LOWER(TRIM(payment_status)) = 'failed'
+        ) AS failed_transactions,
+
+        COUNT(*) FILTER (
+            WHERE LOWER(TRIM(payment_status)) = 'pending'
+        ) AS pending_transactions,
+
+        COUNT(*) FILTER (
+            WHERE LOWER(TRIM(payment_status)) = 'refunded'
+        ) AS refunded_transactions,
+
+        ROUND(
+            SUM(amount) FILTER (
+                WHERE LOWER(TRIM(payment_status)) = 'successful'
+            ),
+            2
+        ) AS successful_payment_amount,
+
+        ROUND(
+            SUM(amount) FILTER (
+                WHERE LOWER(TRIM(payment_status)) = 'refunded'
+            ),
+            2
+        ) AS refunded_payment_amount
+
+    FROM analytics.fact_payments
+
+    GROUP BY LOWER(TRIM(payment_method))
+
+),
+
+calculated_rates AS (
+
+    SELECT
+
+        *,
+
+        ROUND(
+            (
+                successful_transactions::NUMERIC
+                / NULLIF(total_transactions, 0)
+            ) * 100,
+            2
+        ) AS success_rate_pct,
+
+        ROUND(
+            (
+                failed_transactions::NUMERIC
+                / NULLIF(total_transactions, 0)
+            ) * 100,
+            2
+        ) AS failure_rate_pct
+
+    FROM payment_metrics
+
+),
+
+ranked_methods AS (
+
+    SELECT
+
+        *,
+
+        RANK() OVER (
+            ORDER BY success_rate_pct DESC
+        ) AS success_rate_rank
+
+    FROM calculated_rates
+
+)
+
+SELECT
+
+    payment_method,
+
+    success_rate_rank,
+
+    total_transactions,
+
+    successful_transactions,
+
+    failed_transactions,
+
+    pending_transactions,
+
+    refunded_transactions,
+
+    success_rate_pct,
+
+    failure_rate_pct,
+
+    successful_payment_amount,
+
+    refunded_payment_amount
+
+FROM ranked_methods
+
+ORDER BY
+    success_rate_rank,
+    payment_method;
+
