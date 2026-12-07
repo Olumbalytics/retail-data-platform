@@ -216,6 +216,11 @@ ORDER BY month_start;
 
 
 
+
+
+
+
+
 -- ANALYSIS 2: TOP FIVE PRODUCTS BY REVENUE PER CATEGORY
 
 WITH eligible_sales AS (
@@ -328,3 +333,209 @@ ORDER BY
     category_name,
     revenue_rank,
     product_id;
+
+
+
+
+
+
+
+
+
+
+
+-- ANALYSIS 3: CUSTOMER LIFETIME VALUE AND SEGMENTATION
+
+
+WITH completed_order_lines AS (
+
+    SELECT
+        customer_key,
+        order_id,
+        order_timestamp,
+        gross_line_amount,
+        discount_amount,
+        net_line_amount
+
+    FROM analytics.fact_order_items
+
+    WHERE LOWER(TRIM(order_status))
+        IN ('completed', 'complete')
+
+),
+
+order_level AS (
+
+    SELECT
+
+        customer_key,
+        order_id,
+
+        MIN(order_timestamp) AS order_timestamp,
+
+        ROUND(SUM(gross_line_amount), 2)
+            AS order_gross_revenue,
+
+        ROUND(SUM(discount_amount), 2)
+            AS order_discount,
+
+        ROUND(SUM(net_line_amount), 2)
+            AS order_net_revenue
+
+    FROM completed_order_lines
+
+    GROUP BY
+        customer_key,
+        order_id
+
+),
+
+customer_lifetime AS (
+
+    SELECT
+
+        c.customer_key,
+        c.customer_id,
+        c.first_name,
+        c.last_name,
+        c.email,
+        c.signup_date,
+        c.is_active,
+
+        COUNT(o.order_id) AS completed_order_count,
+
+        MIN(o.order_timestamp)
+            AS first_purchase_timestamp,
+
+        MAX(o.order_timestamp)
+            AS last_purchase_timestamp,
+
+        ROUND(
+            COALESCE(SUM(o.order_gross_revenue), 0),
+            2
+        ) AS lifetime_gross_revenue,
+
+        ROUND(
+            COALESCE(SUM(o.order_discount), 0),
+            2
+        ) AS lifetime_discounts,
+
+        ROUND(
+            COALESCE(SUM(o.order_net_revenue), 0),
+            2
+        ) AS lifetime_net_revenue,
+
+        ROUND(
+            AVG(o.order_net_revenue),
+            2
+        ) AS average_completed_order_value
+
+    FROM analytics.dim_customer c
+
+    LEFT JOIN order_level o
+        ON c.customer_key = o.customer_key
+
+    GROUP BY
+        c.customer_key,
+        c.customer_id,
+        c.first_name,
+        c.last_name,
+        c.email,
+        c.signup_date,
+        c.is_active
+
+),
+
+positive_customer_percentiles AS (
+
+    SELECT
+
+        customer_key,
+
+        PERCENT_RANK() OVER (
+            ORDER BY lifetime_net_revenue ASC
+        ) AS clv_percentile
+
+    FROM customer_lifetime
+
+    WHERE lifetime_net_revenue > 0
+
+),
+
+customer_segmentation AS (
+
+    SELECT
+
+        c.*,
+
+        p.clv_percentile,
+
+        CASE
+
+            WHEN c.completed_order_count = 0
+                THEN 'No completed purchases'
+
+            WHEN c.lifetime_net_revenue <= 0
+                THEN 'Zero or negative net value'
+
+            WHEN p.clv_percentile >= 0.75
+                THEN 'Platinum'
+
+            WHEN p.clv_percentile >= 0.50
+                THEN 'Gold'
+
+            WHEN p.clv_percentile >= 0.25
+                THEN 'Silver'
+
+            ELSE 'Bronze'
+
+        END AS customer_tier,
+
+        RANK() OVER (
+            ORDER BY c.lifetime_net_revenue DESC
+        ) AS lifetime_value_rank
+
+    FROM customer_lifetime c
+
+    LEFT JOIN positive_customer_percentiles p
+        ON c.customer_key = p.customer_key
+
+)
+
+SELECT
+
+    customer_key,
+    customer_id,
+
+    first_name,
+    last_name,
+    email,
+
+    signup_date,
+    is_active,
+
+    completed_order_count,
+
+    first_purchase_timestamp,
+    last_purchase_timestamp,
+
+    lifetime_gross_revenue,
+    lifetime_discounts,
+    lifetime_net_revenue,
+
+    average_completed_order_value,
+
+    lifetime_value_rank,
+
+    ROUND(
+        (clv_percentile * 100)::NUMERIC,
+        2
+    ) AS clv_percentile_pct,
+
+    customer_tier
+
+FROM customer_segmentation
+
+ORDER BY
+    lifetime_net_revenue DESC,
+    customer_id;
