@@ -667,3 +667,252 @@ ORDER BY
     success_rate_rank,
     payment_method;
 
+
+
+
+
+
+
+
+
+-- ANALYSIS 5: NEW VS RETURNING CUSTOMERS BY MONTH
+
+
+
+WITH completed_orders AS (
+
+    SELECT
+
+        customer_key,
+        order_id,
+
+        DATE_TRUNC(
+            'month',
+            order_timestamp AT TIME ZONE 'UTC'
+        )::DATE AS month_start,
+
+        ROUND(
+            SUM(net_line_amount),
+            2
+        ) AS order_net_revenue
+
+    FROM analytics.fact_order_items
+
+    WHERE LOWER(TRIM(order_status))
+        IN ('completed', 'complete')
+
+    GROUP BY
+        customer_key,
+        order_id,
+        DATE_TRUNC(
+            'month',
+            order_timestamp AT TIME ZONE 'UTC'
+        )::DATE
+
+),
+
+customer_first_purchase AS (
+
+    SELECT
+
+        customer_key,
+
+        MIN(month_start) AS first_purchase_month
+
+    FROM completed_orders
+
+    GROUP BY customer_key
+
+),
+
+customer_monthly_activity AS (
+
+    SELECT
+
+        o.month_start,
+        o.customer_key,
+        f.first_purchase_month,
+
+        COUNT(DISTINCT o.order_id) AS completed_orders,
+
+        ROUND(
+            SUM(o.order_net_revenue),
+            2
+        ) AS customer_monthly_revenue,
+
+        CASE
+
+            WHEN o.month_start = f.first_purchase_month
+                THEN 'New'
+
+            ELSE 'Returning'
+
+        END AS customer_type
+
+    FROM completed_orders o
+
+    INNER JOIN customer_first_purchase f
+        ON o.customer_key = f.customer_key
+
+    GROUP BY
+
+        o.month_start,
+        o.customer_key,
+        f.first_purchase_month
+
+),
+
+monthly_metrics AS (
+
+    SELECT
+
+        month_start,
+
+        COUNT(DISTINCT customer_key)
+            AS total_active_customers,
+
+        COUNT(DISTINCT customer_key) FILTER (
+            WHERE customer_type = 'New'
+        ) AS new_customers,
+
+        COUNT(DISTINCT customer_key) FILTER (
+            WHERE customer_type = 'Returning'
+        ) AS returning_customers,
+
+        SUM(completed_orders) FILTER (
+            WHERE customer_type = 'New'
+        ) AS new_customer_orders,
+
+        SUM(completed_orders) FILTER (
+            WHERE customer_type = 'Returning'
+        ) AS returning_customer_orders,
+
+        ROUND(
+            COALESCE(
+                SUM(customer_monthly_revenue) FILTER (
+                    WHERE customer_type = 'New'
+                ),
+                0
+            ),
+            2
+        ) AS new_customer_revenue,
+
+        ROUND(
+            COALESCE(
+                SUM(customer_monthly_revenue) FILTER (
+                    WHERE customer_type = 'Returning'
+                ),
+                0
+            ),
+            2
+        ) AS returning_customer_revenue,
+
+        ROUND(
+            SUM(customer_monthly_revenue),
+            2
+        ) AS total_monthly_revenue
+
+    FROM customer_monthly_activity
+
+    GROUP BY month_start
+
+),
+
+month_bounds AS (
+
+    SELECT
+
+        MIN(month_start) AS first_month,
+        MAX(month_start) AS last_month
+
+    FROM monthly_metrics
+
+),
+
+calendar AS (
+
+    SELECT
+
+        GENERATE_SERIES(
+            first_month,
+            last_month,
+            INTERVAL '1 month'
+        )::DATE AS month_start
+
+    FROM month_bounds
+
+),
+
+complete_monthly_data AS (
+
+    SELECT
+
+        c.month_start,
+
+        COALESCE(m.total_active_customers, 0)
+            AS total_active_customers,
+
+        COALESCE(m.new_customers, 0)
+            AS new_customers,
+
+        COALESCE(m.returning_customers, 0)
+            AS returning_customers,
+
+        COALESCE(m.new_customer_orders, 0)
+            AS new_customer_orders,
+
+        COALESCE(m.returning_customer_orders, 0)
+            AS returning_customer_orders,
+
+        COALESCE(m.new_customer_revenue, 0)
+            AS new_customer_revenue,
+
+        COALESCE(m.returning_customer_revenue, 0)
+            AS returning_customer_revenue,
+
+        COALESCE(m.total_monthly_revenue, 0)
+            AS total_monthly_revenue
+
+    FROM calendar c
+
+    LEFT JOIN monthly_metrics m
+        ON c.month_start = m.month_start
+
+)
+
+SELECT
+
+    TO_CHAR(month_start, 'YYYY-MM')
+        AS reporting_month,
+
+    total_active_customers,
+
+    new_customers,
+
+    returning_customers,
+
+    new_customer_orders,
+
+    returning_customer_orders,
+
+    new_customer_revenue,
+
+    returning_customer_revenue,
+
+    total_monthly_revenue,
+
+    ROUND(
+        new_customers::NUMERIC
+        / NULLIF(total_active_customers, 0) * 100,
+        2
+    ) AS new_customer_rate_pct,
+
+    ROUND(
+        returning_customers::NUMERIC
+        / NULLIF(total_active_customers, 0) * 100,
+        2
+    ) AS returning_customer_rate_pct
+
+FROM complete_monthly_data
+
+ORDER BY month_start;
