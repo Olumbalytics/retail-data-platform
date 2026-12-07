@@ -1,0 +1,123 @@
+
+version: 2
+
+models:
+
+  - name: stg_customers
+    description: "Cleaned customer records from the retail source system."
+    columns:
+      - name: customer_id
+        description: "Unique identifier for each customer."
+        data_tests:
+          - unique
+          - not_null
+
+  - name: stg_addresses
+    description: "Standardized customer address records."
+    columns:
+      - name: address_id
+        description: "Unique identifier for each address."
+        data_tests:
+          - unique
+          - not_null
+
+      - name: customer_id
+        description: "Customer associated with the address."
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_customers')
+                field: customer_id
+
+  - name: stg_categories
+    description: "Standardized product category records."
+    columns:
+      - name: category_id
+        description: "Unique identifier for each product category."
+        data_tests:
+          - unique
+          - not_null
+
+  - name: stg_products
+    description: "Standardized product information."
+    columns:
+      - name: product_id
+        description: "Unique identifier for each product."
+        data_tests:
+          - unique
+          - not_null
+
+      - name: category_id
+        description: "Category to which the product belongs."
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_categories')
+                field: category_id
+
+  - name: stg_orders
+    description: "Standardized customer order records."
+    columns:
+      - name: order_id
+        description: "Unique identifier for each order."
+        data_tests:
+          - unique
+          - not_null
+
+      - name: customer_id
+        description: "Customer who placed the order."
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_customers')
+                field: customer_id
+
+      - name: shipping_address_id
+        description: "Address associated with order delivery, where available."
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_addresses')
+                field: address_id
+
+  - name: stg_order_items
+    description: "Individual product lines belonging to customer orders."
+    columns:
+      - name: order_item_id
+        description: "Unique identifier for each order line."
+        data_tests:
+          - unique
+          - not_null
+
+      - name: order_id
+        description: "Order containing the product line."
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_orders')
+                field: order_id
+
+      - name: product_id
+        description: "Product associated with the order line."
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_products')
+                field: product_id
+
+  - name: stg_payments
+    description: "Standardized payment transactions associated with orders."
+    columns:
+      - name: payment_id
+        description: "Unique identifier for each payment transaction."
+        data_tests:
+          - unique
+          - not_null
+
+      - name: order_id
+        description: "Order associated with the payment."
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_orders')
+                field: order_id

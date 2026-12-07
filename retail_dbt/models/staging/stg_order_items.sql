@@ -1,0 +1,27 @@
+WITH source AS (
+
+    SELECT *
+    FROM {{ source('retail_source', 'order_items') }}
+
+),
+
+cleaned AS (
+
+    SELECT
+        order_item_id,
+        order_id,
+        product_id,
+
+        quantity,
+        unit_price,
+        discount_pct,
+
+        created_at,
+        updated_at
+
+    FROM source
+
+)
+
+SELECT *
+FROM cleaned
