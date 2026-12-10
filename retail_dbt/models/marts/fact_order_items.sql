@@ -1,43 +1,45 @@
-{{ config(
-    materialized = 'table',
 
-    pre_hook = [
-        "ALTER TABLE IF EXISTS {{ this }} DROP CONSTRAINT IF EXISTS fact_order_items_pkey CASCADE",
-        "ALTER TABLE IF EXISTS {{ this }} DROP CONSTRAINT IF EXISTS fact_order_items_source_order_item_id_key CASCADE",
-        "ALTER TABLE IF EXISTS {{ this }} DROP CONSTRAINT IF EXISTS fact_order_items_customer_key_fkey CASCADE",
-        "ALTER TABLE IF EXISTS {{ this }} DROP CONSTRAINT IF EXISTS fact_order_items_product_key_fkey CASCADE",
-        "ALTER TABLE IF EXISTS {{ this }} DROP CONSTRAINT IF EXISTS fact_order_items_order_date_key_fkey CASCADE"
-    ],
-
-    post_hook = [
-        "ALTER TABLE {{ this }} ADD CONSTRAINT fact_order_items_pkey PRIMARY KEY (order_item_fact_key)",
-        "ALTER TABLE {{ this }} ADD CONSTRAINT fact_order_items_source_order_item_id_key UNIQUE (source_order_item_id)",
-        "ALTER TABLE {{ this }} ADD CONSTRAINT fact_order_items_customer_key_fkey FOREIGN KEY (customer_key) REFERENCES analytics.dim_customer (customer_key)",
-        "ALTER TABLE {{ this }} ADD CONSTRAINT fact_order_items_product_key_fkey FOREIGN KEY (product_key) REFERENCES analytics.dim_product (product_key)",
-        "ALTER TABLE {{ this }} ADD CONSTRAINT fact_order_items_order_date_key_fkey FOREIGN KEY (order_date_key) REFERENCES analytics.dim_date (date_key)"
-    ]
-) }}
+{{
+    config(
+        materialized = 'incremental',
+        incremental_strategy = 'merge',
+        unique_key = 'source_order_item_id'
+    )
+}}
 
 WITH order_lines AS (
 
     SELECT
         oi.order_item_id,
         oi.order_id,
+
         dc.customer_key,
         dp.product_key,
+
         o.order_date,
         o.status AS order_status,
         o.total_amount AS order_total_amount,
         o.shipping_address_id,
+
         oi.quantity,
         oi.unit_price,
         oi.discount_pct,
-        dp.cost_price AS unit_cost_price
+
+        dp.cost_price AS unit_cost_price,
+
+        GREATEST(
+            oi.ingested_at,
+            o.ingested_at,
+            p.ingested_at
+        ) AS source_loaded_at
 
     FROM {{ ref('stg_order_items') }} oi
 
     INNER JOIN {{ ref('stg_orders') }} o
         ON oi.order_id = o.order_id
+
+    INNER JOIN {{ ref('stg_products') }} p
+        ON oi.product_id = p.product_id
 
     INNER JOIN {{ ref('dim_customer') }} dc
         ON o.customer_id = dc.customer_id
@@ -47,21 +49,51 @@ WITH order_lines AS (
 
 ),
 
+changed_order_lines AS (
+
+    SELECT *
+    FROM order_lines
+
+    {% if is_incremental() %}
+
+    WHERE source_loaded_at >= COALESCE (
+
+    (
+
+        SELECT MAX(source_loaded_at)
+        FROM {{ this }}
+    ) - INTERVAL '5 minutes',
+
+            '1900-01-01'::TIMESTAMPTZ
+
+    )
+
+    {% endif %}
+
+),
+
 calculated AS (
 
     SELECT
         *,
-        ROUND(quantity::NUMERIC * unit_price, 2)
-            AS gross_line_amount
 
-    FROM order_lines
+        ROUND(
+            quantity::NUMERIC * unit_price,
+            2
+        ) AS gross_line_amount
+
+    FROM changed_order_lines
 
 )
 
 SELECT
+
     order_item_id::BIGINT AS order_item_fact_key,
+
     order_item_id::BIGINT AS source_order_item_id,
+
     order_id,
+
     customer_key,
     product_key,
 
@@ -71,9 +103,11 @@ SELECT
     )::INTEGER AS order_date_key,
 
     order_date AS order_timestamp,
+
     order_status,
     order_total_amount,
     shipping_address_id,
+
     quantity,
 
     CASE
@@ -83,6 +117,7 @@ SELECT
 
     unit_price,
     discount_pct,
+
     gross_line_amount,
 
     ROUND(
@@ -109,6 +144,8 @@ SELECT
             - quantity * unit_cost_price,
             2
         )
-    END AS estimated_gross_profit_amount
+    END AS estimated_gross_profit_amount,
+
+    source_loaded_at
 
 FROM calculated

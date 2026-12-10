@@ -20,9 +20,9 @@ cleaned AS (
         NULLIF(TRIM(transaction_ref), '') AS transaction_ref,
 
         paid_at,
-
         created_at,
-        updated_at
+        updated_at,
+        ingested_at
 
     FROM source
 
