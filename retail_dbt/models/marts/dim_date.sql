@@ -33,8 +33,21 @@ WITH source_dates AS (
 date_bounds AS (
 
     SELECT
-        MIN(event_date) AS start_date,
-        MAX(event_date) AS end_date
+        DATE_TRUNC(
+            'year',
+            MIN(event_date)
+        )::DATE AS start_date,
+
+        (
+            DATE_TRUNC(
+                'year',
+                MAX(event_date)
+            )
+            + INTERVAL '1 year'
+            - INTERVAL '1 day'
+        )::DATE AS end_date
+
+
     FROM source_dates
 
 ),
